@@ -1,73 +1,73 @@
-# <img src="public/icons/icon48.png" alt="BaitAudit Logo" width="28" align="top" /> BaitAudit – Chrome Extension (Phishing-Checker mit Custom LLM)
+# <img src="public/icons/icon48.png" alt="BaitAudit Logo" width="28" align="top" /> BaitAudit – Chrome Extension (Phishing Checker with Custom LLM)
 
-**BaitAudit** ist eine Chrome Extension (Manifest V3), die den DOM-Quellcode der aktuell geöffneten Webseite token-effizient extrahiert und über ein frei konfigurierbares, OpenAI-kompatibles Custom LLM (z. B. OpenAI, lokales Ollama, LiteLLM, OpenRouter, vLLM) in Echtzeit auf Phishing-Merkmale analysiert.
+**BaitAudit** is a Chrome Extension (Manifest V3) that extracts security-relevant DOM signals from the currently active webpage in a token-efficient way and analyzes them for phishing indicators in real time using any OpenAI-compatible Custom LLM (e.g., OpenAI, local Ollama, LiteLLM, OpenRouter, vLLM).
 
 ---
 
-## Funktionsweise & Vorschau
+## How It Works & Preview
 
-### 1. 1-Click Check der aktiven Webseite
-Über das Extension-Icon in der Browser-Toolbar zeigt BaitAudit sofort die aktive Ziel-Domain inklusive Verschlüsselungsstatus (`HTTPS` / `HTTP`) an. Mit einem Klick auf **„Seite prüfen“** werden sicherheitsrelevante DOM-Signale extrahiert und an das konfigurierte LLM gesendet.
+### 1. 1-Click Check of the Active Webpage
+From the extension icon in the browser toolbar, BaitAudit immediately displays the active target domain along with its encryption status (`HTTPS` / `HTTP`). With a single click on **Check Page** (*Seite prüfen*), security-relevant DOM signals are extracted and sent to the configured LLM.
 
-![BaitAudit 1-Click Check Übersicht](docs/Demo_Plugin_Overview.png)
+![BaitAudit 1-Click Check Overview](docs/Demo_Plugin_Overview.png)
 
-### 2. Kompaktes Ampel-Ergebnis & Risk-Score
-Nach der Analyse liefert BaitAudit eine sofort erfassbare Einschätzung nach dem Ampel-Prinzip (**Grün / Safe**, **Gelb / Suspicious**, **Rot / Phishing**) inklusive numerischem **Risk-Score (`0–100`)** und einem prägnanten Einzeiler-Fazit.
+### 2. Compact Traffic-Light Result & Risk Score
+After analysis, BaitAudit presents an easy-to-scan traffic-light assessment (**Green / Safe**, **Yellow / Suspicious**, **Red / Phishing**) including a numeric **Risk Score (`0–100`)** and a concise one-line summary.
 
-![BaitAudit Ampel-Ergebnis im Browser](docs/Result_Overview.png)
+![BaitAudit Traffic-Light Result in Browser](docs/Result_Overview.png)
 
-### 3. Tiefenanalyse & Custom-LLM-Konfiguration
-Über **„Details anzeigen“** lassen sich alle identifizierten Indikatoren (Red Flags), die ausführliche technische Begründung des Modells sowie die Anzahl geprüfter DOM-Signale einsehen. Über das **Zahnrad-Icon** wird jeder beliebige OpenAI-kompatible Endpunkt konfiguriert und direkt getestet.
+### 3. Deep-Dive Analysis & Custom LLM Configuration
+Clicking **Show Details** (*Details anzeigen*) reveals all identified indicators (red flags), the model's detailed technical reasoning, and a summary of inspected DOM signals. Clicking the **gear icon** lets you configure and test any OpenAI-compatible endpoint.
 
-| Analyse-Details (`Details anzeigen`) | Custom LLM-Einstellungen (`Settings`) |
+| Analysis Details | Custom LLM Settings |
 | :---: | :---: |
-| <img src="docs/Result_Detail.png" alt="BaitAudit Analyse-Details" width="360" /> | <img src="docs/LLM_Settings.png" alt="BaitAudit LLM-Einstellungen" width="360" /> |
-| Aufschlüsselung der gefundenen Indikatoren, technische LLM-Begründung und Statistik der geprüften DOM-Elemente. | Konfiguration von Base URL, optionalem API Key (mit Show/Hide-Toggle), Modellname, Presets und Live-Verbindungstest. |
+| <img src="docs/Result_Detail.png" alt="BaitAudit Analysis Details" width="360" /> | <img src="docs/LLM_Settings.png" alt="BaitAudit LLM Settings" width="360" /> |
+| Breakdown of detected indicators, technical LLM reasoning, and statistics of inspected DOM elements. | Configuration for Base URL, optional API Key (with show/hide toggle), model name, presets, and live connection test. |
 
 ---
 
 ## Features
 
-- **1-Click Check:** Prüft die aktive Seite per Klick mit mehrstufiger Echtzeit-Statusanzeige (`Extrahiere DOM…` → `Frage LLM ab…`).
-- **Ampel-Indikator:** Klare visuelle Risikobewertung (**Grün / Safe**, **Gelb / Suspicious**, **Rot / Phishing**) inkl. Risk-Score (`0–100`) und Kurzfazit.
-- **Detailansicht auf Abruf:** Kompakte Standardansicht mit **„Details anzeigen“**-Button für konkrete Red Flags/Indikatoren und die technische Begründung des LLMs.
-- **Token-effiziente DOM-Extraktion:** Kein Versand von ungefiltertem Roh-HTML – extrahiert gezielt URL-Signale, Meta-Tags, Formulare (inkl. Cross-Origin-Actions & formularloser Passwortfelder), Domain-Mismatches bei Links, Iframes, externe Script-Quellen und bereinigten sichtbaren Seitentext (max. 3.000 Zeichen).
-- **CORS-freier Background Service Worker:** Alle API-Aufrufe an `{baseUrl}/chat/completions` laufen isoliert im Manifest-V3-Service-Worker inkl. Timeout, automatischem Fallback für lokale LLMs und integriertem Verbindungstest.
+- **1-Click Check:** Inspects the active tab with a single click and multi-step real-time status feedback (`Extracting DOM…` → `Querying LLM…`).
+- **Traffic-Light Indicator:** Clear visual risk rating (**Green / Safe**, **Yellow / Suspicious**, **Red / Phishing**) including a Risk Score (`0–100`) and one-line verdict.
+- **On-Demand Detail View:** Compact default popup with a **Show Details** button for specific red flags/indicators and the LLM's technical reasoning.
+- **Token-Efficient DOM Extraction:** Never sends raw unfiltered HTML — selectively extracts URL signals, meta tags, forms (including cross-origin actions and form-less password inputs), link text-vs-`href` domain mismatches, iframes, external script URLs, and cleaned visible page text (capped at 3,000 characters).
+- **CORS-Free Background Service Worker:** All API calls to `{baseUrl}/chat/completions` run isolated in the Manifest V3 service worker with timeout handling, automatic fallback for local LLMs, and a built-in connection test.
 
 ---
 
 ## Installation in Google Chrome / Brave / Edge
 
-1. Führe `pnpm build` aus, um das produktionsfertige `dist/`-Verzeichnis zu erzeugen.
-2. Öffne `chrome://extensions` im Browser.
-3. Aktiviere oben rechts den **Entwicklermodus** (*Developer mode*).
-4. Klicke auf **Entpackte Erweiterung laden** (*Load unpacked*) und wähle den Ordner `dist/` aus.
-5. Öffne das BaitAudit-Popup, klicke oben rechts auf das **Zahnrad-Icon** und hinterlege deine **LLM Base URL**, optional deinen **API Key** sowie den gewünschten **Model Name** ([Konfigurationsansicht](docs/LLM_Settings.png)).
+1. Run `pnpm build` to generate the production-ready `dist/` directory.
+2. Open `chrome://extensions` in your browser.
+3. Enable **Developer mode** in the top-right corner.
+4. Click **Load unpacked** and select the `dist/` folder.
+5. Open the BaitAudit popup, click the **gear icon** in the top-right corner, and enter your **LLM Base URL**, optional **API Key**, and **Model Name** ([configuration view](docs/LLM_Settings.png)).
 
 ---
 
-## Lokaler Phishing-Funktionstest
+## Local Phishing Test Page
 
-Im Repository liegt unter [test/test-phising.html](test/test-phising.html) eine ungefährliche Demo-Phishing-Seite bereit (mit simulierter Dringlichkeit, Cross-Origin-Formular-Action, verdächtigem externem Script und abweichendem Link-Ziel), um die Erkennung direkt auszuprobieren:
+The repository includes a harmless demo phishing page at [test/test-phising.html](test/test-phising.html) (featuring simulated urgency, a cross-origin form action, a suspicious external script, and a mismatched link destination) so you can test detection locally:
 
 ```bash
-# Lokalen Test-Server starten (z. B. mit Python)
+# Start a local test server (e.g., with Python)
 python3 -m http.server 8080 --directory test
 ```
 
-Öffne anschließend `http://localhost:8080/test-phising.html` in Chrome und starte **„Seite prüfen“** in BaitAudit. *(Hinweis: Falls du die Datei direkt per `file://` öffnest, aktiviere in den Detail-Einstellungen der Erweiterung unter `chrome://extensions` die Option „Zugriff auf Datei-URLs zulassen“.)*
+Then open `http://localhost:8080/test-phising.html` in Chrome and run a check in BaitAudit. *(Note: If you open the file directly via `file://`, enable **Allow access to file URLs** in the extension's details under `chrome://extensions`.)*
 
 ---
 
-## Entwicklung & Build
+## Development & Build
 
 ```bash
-# Abhängigkeiten installieren
+# Install dependencies
 pnpm install
 
-# Unit-Tests ausführen
+# Run unit tests
 pnpm test
 
-# Produktions-Build für Chrome erstellen (Ausgabe in dist/)
+# Build production bundle for Chrome (outputs to dist/)
 pnpm build
 ```

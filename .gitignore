@@ -193,4 +193,7 @@ dist
 .history
 .ionide
 
+# Built Chrome Extension ZIP archives
+*.zip
+
 # End of https://www.toptal.com/developers/gitignore/api/macos,visualstudiocode,node

@@ -1,0 +1,124 @@
+name: Release Chrome Extension
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'popup.html'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Compute next release version
+        id: version
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { execSync } = require("child_process");
+
+            const pkgVersion = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            const parse = (v) => v.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
+            const cmp = (a, b) => {
+              for (let i = 0; i < 3; i++) {
+                if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0);
+              }
+              return 0;
+            };
+
+            const tags = execSync("git tag --list \"v*\"", { encoding: "utf8" })
+              .split(/\r?\n/)
+              .map((t) => t.trim())
+              .filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
+
+            let nextVersion;
+            if (tags.length === 0) {
+              nextVersion = pkgVersion;
+            } else {
+              tags.sort((a, b) => cmp(parse(a), parse(b)));
+              const latestTag = tags[tags.length - 1];
+              const latest = parse(latestTag);
+              const pkg = parse(pkgVersion);
+
+              if (cmp(pkg, latest) > 0) {
+                nextVersion = pkgVersion;
+              } else {
+                nextVersion = `${latest[0]}.${latest[1]}.${latest[2] + 1}`;
+              }
+            }
+
+            const tagName = `v${nextVersion}`;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${nextVersion}\ntag=${tagName}\n`);
+            console.log(`Computed next release: ${tagName}`);
+          '
+
+      - name: Sync manifest.json version
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "public/manifest.json";
+            const m = JSON.parse(fs.readFileSync(p, "utf8"));
+            m.version = process.env.NEXT_VERSION;
+            fs.writeFileSync(p, JSON.stringify(m, null, 2) + "\n");
+          '
+
+      - name: Build production extension
+        run: pnpm build
+
+      - name: Package dist/ into release ZIP
+        env:
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+        run: |
+          ZIP_NAME="baitaudit-${TAG_NAME}.zip"
+          (cd dist && zip -r "../${ZIP_NAME}" .)
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "${TAG_NAME}" "${ZIP_NAME}" \
+            --target "${GITHUB_SHA}" \
+            --title "BaitAudit ${TAG_NAME}" \
+            --generate-notes

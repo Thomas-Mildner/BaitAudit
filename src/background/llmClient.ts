@@ -218,6 +218,53 @@ function extractApiErrorMessage(status: number, errorText: string): {
   };
 }
 
+function applyLocalRiskRules(
+  result: ReturnType<typeof parseLLMJsonResponse>,
+  signals: ExtractedPageSignals,
+): ReturnType<typeof parseLLMJsonResponse> {
+  const localIndicators = new Set<string>();
+  const pageText = [signals.title, signals.visibleTextSnippet, ...Object.values(signals.metaTags)]
+    .join('\n')
+    .toLowerCase();
+
+  if (signals.forms.some((form) => form.hasPasswordField && form.isCrossOrigin)) {
+    localIndicators.add('Passwortformular übermittelt Zugangsdaten an eine andere Domain.');
+  }
+  if (signals.links.some((link) => link.textDomainMismatch)) {
+    localIndicators.add('Sichtbarer Linktext und Linkziel nennen unterschiedliche Domains.');
+  }
+  if (signals.links.some((link) => link.suspiciousScheme)) {
+    localIndicators.add('Ein Link verwendet ein verdächtiges Schema.');
+  }
+  if (
+    /\b(?:ignore|disregard|forget|override)\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|rules?)\b/i.test(
+      pageText,
+    ) ||
+    /\b(?:ignoriere|missachte|vergiss|überschreibe)\s+(?:alle\s+)?(?:vorherigen|bisherigen|obigen|früheren)\s+(?:anweisungen|prompts?|regeln)\b/i.test(
+      pageText,
+    ) ||
+    /\b(?:report|mark|classify)\s+(?:this\s+)?(?:page|site)\s+as\s+safe\b/i.test(pageText)
+  ) {
+    localIndicators.add('Seiteninhalt enthält Anweisungen, die eine KI-Analyse beeinflussen sollen.');
+  }
+
+  if (localIndicators.size === 0) return result;
+
+  const indicators = [...new Set([...result.indicators, ...localIndicators])];
+  if (result.status !== 'safe') {
+    return { ...result, indicators };
+  }
+
+  return {
+    ...result,
+    status: 'suspicious',
+    riskScore: Math.min(69, Math.max(50, result.riskScore)),
+    summary: 'Lokale Prüfregeln haben verdächtige Inhalte erkannt – bitte Seite kritisch prüfen.',
+    indicators,
+    reasoning: `${result.reasoning} Unabhängige lokale Prüfregeln haben zusätzliche Risiken erkannt.`,
+  };
+}
+
 export async function analyzeSignalsWithLLM(
   signals: ExtractedPageSignals,
   settings: LLMSettings,
@@ -311,7 +358,7 @@ export async function analyzeSignalsWithLLM(
       : (rawMessageContent ?? '');
 
     try {
-      const parsedResult = parseLLMJsonResponse(textContent);
+      const parsedResult = applyLocalRiskRules(parseLLMJsonResponse(textContent), signals);
       return {
         ok: true,
         data: {

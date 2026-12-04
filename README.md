@@ -32,6 +32,8 @@ Clicking **Show Details** (*Details anzeigen*) reveals all identified indicators
 - **Traffic-Light Indicator:** Clear visual risk rating (**Green / Safe**, **Yellow / Suspicious**, **Red / Phishing**) including a Risk Score (`0–100`) and one-line verdict.
 - **On-Demand Detail View:** Compact default popup with a **Show Details** button for specific red flags/indicators and the LLM's technical reasoning.
 - **Token-Efficient DOM Extraction:** Never sends raw unfiltered HTML — selectively extracts URL signals, meta tags, forms (including cross-origin actions and form-less password inputs), link text-vs-`href` domain mismatches, iframes, external script URLs, and cleaned visible page text (capped at 3,000 characters).
+- **Privacy-Conscious Sharing:** Removes URL credentials, query values, and fragments from extracted URLs, retaining only redacted names of common redirect parameters as risk signals. It also redacts email addresses and phone-like text before sending signals to the configured LLM. Pattern-based redaction cannot guarantee removal of all personal data, so only use an endpoint you trust.
+- **Independent Local Risk Checks:** Cross-domain password forms, mismatched links, suspicious link schemes, and common direct prompt-injection phrases prevent the result from being labeled safe by the LLM alone. These checks are a safeguard, not a guarantee or proof of phishing.
 - **CORS-Free Background Service Worker:** All API calls to `{baseUrl}/chat/completions` run isolated in the Manifest V3 service worker with timeout handling, automatic fallback for local LLMs, and a built-in connection test.
 
 ---

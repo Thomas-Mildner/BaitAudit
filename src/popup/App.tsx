@@ -6,7 +6,11 @@ import {
   ScanSearch,
   Settings2,
 } from 'lucide-react';
-import { extractDomSignals, isAnalyzableTabUrl } from '../extractor/extractDomSignals';
+import {
+  extractDomSignals,
+  isAnalyzableTabUrl,
+  sanitizeUrlForPrivacy,
+} from '../extractor/extractDomSignals';
 import type {
   AuditResult,
   BackgroundResponse,
@@ -56,7 +60,9 @@ export function App() {
           tabUrl = tab?.url || tab?.pendingUrl || '';
         }
 
-        const cached = tabUrl ? await loadCachedAuditResult(tabUrl) : null;
+        const cached = tabUrl
+          ? await loadCachedAuditResult(sanitizeUrlForPrivacy(tabUrl))
+          : null;
 
         if (!mounted) return;
         setSettings(loadedSettings);

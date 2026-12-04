@@ -1,5 +1,35 @@
 import type { ExtractedPageSignals } from '../types/audit';
 
+function redactPersonalData(value: string): string {
+  return value
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[E-Mail]')
+    .replace(/(?:\+?\d[\d\s()./-]{6,}\d)/g, (match) => {
+      const digitCount = match.replace(/\D/g, '').length;
+      return digitCount >= 9 && digitCount <= 15 ? '[Telefonnummer]' : match;
+    });
+}
+
+export function sanitizeUrlForPrivacy(rawUrl: string): string {
+  try {
+    const parsedUrl = new URL(rawUrl);
+    const redirectParameters = [...parsedUrl.searchParams.keys()].filter((name) =>
+      /^(?:redirect(?:_uri|_url)?|url|next|continue|return(?:_to|url)?|destination|dest|target|goto|callback|out|link)$/i.test(
+        name,
+      ),
+    );
+    parsedUrl.username = '';
+    parsedUrl.password = '';
+    parsedUrl.search = '';
+    for (const name of new Set(redirectParameters)) {
+      parsedUrl.searchParams.append(name, '[redacted]');
+    }
+    parsedUrl.hash = '';
+    return redactPersonalData(parsedUrl.href);
+  } catch {
+    return redactPersonalData(rawUrl.split(/[?#]/, 1)[0]);
+  }
+}
+
 /**
  * Self-contained function serialized and injected via `chrome.scripting.executeScript`.
  * IMPORTANT: Do not reference external variables or imports inside `extractDomSignals`.
@@ -13,18 +43,47 @@ export function extractDomSignals(): ExtractedPageSignals {
   const MAX_SCRIPTS = 35;
   const MAX_VISIBLE_TEXT = 3000;
 
-  const cleanText = (value: string | null | undefined, maxLen = 160): string => {
-    if (!value) return '';
-    const collapsed = value.replace(/\s+/g, ' ').trim();
-    return collapsed.length > maxLen ? `${collapsed.slice(0, maxLen - 1)}…` : collapsed;
-  };
-
   const safeParseUrl = (rawUrl: string, base?: string): URL | null => {
     try {
       return new URL(rawUrl, base);
     } catch {
       return null;
     }
+  };
+
+  const redactPageData = (value: string): string =>
+    value
+      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[E-Mail]')
+      .replace(/(?:\+?\d[\d\s()./-]{6,}\d)/g, (match) => {
+        const digitCount = match.replace(/\D/g, '').length;
+        return digitCount >= 9 && digitCount <= 15 ? '[Telefonnummer]' : match;
+      });
+
+  const sanitizeUrl = (rawUrl: string, base?: string): string => {
+    const parsedUrl = safeParseUrl(rawUrl, base);
+    if (!parsedUrl) return redactPageData(rawUrl.split(/[?#]/, 1)[0]);
+    const redirectParameters = [...parsedUrl.searchParams.keys()].filter((name) =>
+      /^(?:redirect(?:_uri|_url)?|url|next|continue|return(?:_to|url)?|destination|dest|target|goto|callback|out|link)$/i.test(
+        name,
+      ),
+    );
+    parsedUrl.username = '';
+    parsedUrl.password = '';
+    parsedUrl.search = '';
+    for (const name of new Set(redirectParameters)) {
+      parsedUrl.searchParams.append(name, '[redacted]');
+    }
+    parsedUrl.hash = '';
+    return redactPageData(parsedUrl.href);
+  };
+
+  const redactSensitiveText = (value: string): string =>
+    redactPageData(value.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (url) => sanitizeUrl(url)));
+
+  const cleanText = (value: string | null | undefined, maxLen = 160): string => {
+    if (!value) return '';
+    const collapsed = redactSensitiveText(value).replace(/\s+/g, ' ').trim();
+    return collapsed.length > maxLen ? `${collapsed.slice(0, maxLen - 1)}…` : collapsed;
   };
 
   const getRegistrableRoot = (hostname: string): string => {
@@ -95,7 +154,11 @@ export function extractDomSignals(): ExtractedPageSignals {
     )
       .trim()
       .toLowerCase();
-    const content = cleanText(meta.getAttribute('content'), 220);
+    const rawContent = meta.getAttribute('content') || '';
+    const content = cleanText(
+      rawKey.endsWith(':url') ? sanitizeUrl(rawContent, currentUrl) : rawContent,
+      220,
+    );
     if (!rawKey || !content) continue;
     if (
       relevantMetaPrefixes.some((prefix) => rawKey === prefix || rawKey.startsWith(prefix)) ||
@@ -109,7 +172,7 @@ export function extractDomSignals(): ExtractedPageSignals {
   // Canonical link if present
   const canonicalHref = document.querySelector('link[rel="canonical"]')?.getAttribute('href');
   if (canonicalHref) {
-    metaTags['canonical'] = cleanText(canonicalHref, 240);
+    metaTags['canonical'] = cleanText(sanitizeUrl(canonicalHref, currentUrl), 240);
   }
 
   // 2. Forms & Credential Inputs
@@ -148,7 +211,11 @@ export function extractDomSignals(): ExtractedPageSignals {
   const forms = allFormElements.slice(0, MAX_FORMS).map((form) => {
     const rawAction = (form.getAttribute('action') || '').trim();
     const resolvedUrl = rawAction ? safeParseUrl(rawAction, currentUrl) : null;
-    const resolvedAction = resolvedUrl ? resolvedUrl.href : rawAction || '[gleiche URL]';
+    const resolvedAction = resolvedUrl
+      ? sanitizeUrl(resolvedUrl.href)
+      : rawAction
+        ? sanitizeUrl(rawAction, currentUrl)
+        : '[gleiche URL]';
     const isCrossOrigin = resolvedUrl
       ? Boolean(resolvedUrl.hostname && !isSameSite(resolvedUrl.hostname, currentHost))
       : false;
@@ -163,7 +230,7 @@ export function extractDomSignals(): ExtractedPageSignals {
 
     return {
       action: cleanText(resolvedAction, 300),
-      rawAction: cleanText(rawAction, 200),
+      rawAction: rawAction ? cleanText(sanitizeUrl(rawAction, currentUrl), 200) : '',
       method,
       isCrossOrigin,
       hasPasswordField,
@@ -228,7 +295,9 @@ export function extractDomSignals(): ExtractedPageSignals {
       lowerHref.startsWith('vbscript:');
 
     const parsedHref = suspiciousScheme ? null : safeParseUrl(rawHref, currentUrl);
-    const resolvedHref = parsedHref ? parsedHref.href : rawHref;
+    const resolvedHref = suspiciousScheme
+      ? `${lowerHref.split(':', 1)[0]}:`
+      : sanitizeUrl(parsedHref?.href || rawHref, currentUrl);
     const isExternal = parsedHref
       ? Boolean(parsedHref.hostname && !isSameSite(parsedHref.hostname, currentHost))
       : false;
@@ -307,7 +376,9 @@ export function extractDomSignals(): ExtractedPageSignals {
         (rect.width <= 2 && rect.height <= 2);
 
       return {
-        src: hasSrcdoc && !rawSrc ? '[inline srcdoc iframe]' : cleanText(parsedSrc?.href || rawSrc, 260),
+        src: hasSrcdoc && !rawSrc
+          ? '[inline srcdoc iframe]'
+          : cleanText(sanitizeUrl(parsedSrc?.href || rawSrc, currentUrl), 260),
         isCrossOrigin,
         isHidden,
       };
@@ -323,7 +394,7 @@ export function extractDomSignals(): ExtractedPageSignals {
     const rawSrc = (script.getAttribute('src') || '').trim();
     if (!rawSrc) continue;
     const parsed = safeParseUrl(rawSrc, currentUrl);
-    scriptSet.add(cleanText(parsed?.href || rawSrc, 260));
+    scriptSet.add(cleanText(sanitizeUrl(parsed?.href || rawSrc, currentUrl), 260));
   }
   const externalScripts = Array.from(scriptSet);
 
@@ -338,14 +409,14 @@ export function extractDomSignals(): ExtractedPageSignals {
       rawVisibleText = clone.textContent || '';
     }
   }
-  const normalizedText = rawVisibleText.replace(/\s+/g, ' ').trim();
+  const normalizedText = redactSensitiveText(rawVisibleText).replace(/\s+/g, ' ').trim();
   const visibleTextSnippet =
     normalizedText.length > MAX_VISIBLE_TEXT
       ? `${normalizedText.slice(0, MAX_VISIBLE_TEXT)}…`
       : normalizedText;
 
   return {
-    url: currentUrl,
+    url: sanitizeUrl(currentUrl),
     title: cleanText(document.title, 200),
     metaTags,
     forms,

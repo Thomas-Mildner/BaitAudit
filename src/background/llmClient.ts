@@ -222,19 +222,29 @@ function applyLocalRiskRules(
   result: ReturnType<typeof parseLLMJsonResponse>,
   signals: ExtractedPageSignals,
 ): ReturnType<typeof parseLLMJsonResponse> {
-  const localIndicators = new Set<string>();
+  const localIndicators: string[] = [];
+  let localRisk = 0;
   const pageText = [signals.title, signals.visibleTextSnippet, ...Object.values(signals.metaTags)]
     .join('\n')
     .toLowerCase();
 
   if (signals.forms.some((form) => form.hasPasswordField && form.isCrossOrigin)) {
-    localIndicators.add('Passwortformular übermittelt Zugangsdaten an eine andere Domain.');
+    localIndicators.push('Ein Passwortformular ist an eine andere Domain adressiert.');
+    localRisk += 35;
   }
-  if (signals.links.some((link) => link.textDomainMismatch)) {
-    localIndicators.add('Sichtbarer Linktext und Linkziel nennen unterschiedliche Domains.');
+  const mismatchedLinks = signals.links.filter((link) => link.textDomainMismatch);
+  if (mismatchedLinks.length) {
+    for (const link of mismatchedLinks.slice(0, 3)) {
+      localIndicators.push(`Linktext: „${link.text}“; Ziel: ${link.href}`);
+    }
+    if (mismatchedLinks.length > 3) {
+      localIndicators.push(`${mismatchedLinks.length - 3} weitere Links mit abweichenden Domains.`);
+    }
+    localRisk += 15;
   }
   if (signals.links.some((link) => link.suspiciousScheme)) {
-    localIndicators.add('Ein Link verwendet ein verdächtiges Schema.');
+    localIndicators.push('Ein Link verwendet ein potenziell riskantes Schema.');
+    localRisk += 15;
   }
   if (
     /\b(?:ignore|disregard|forget|override)\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|rules?)\b/i.test(
@@ -245,23 +255,24 @@ function applyLocalRiskRules(
     ) ||
     /\b(?:report|mark|classify)\s+(?:this\s+)?(?:page|site)\s+as\s+safe\b/i.test(pageText)
   ) {
-    localIndicators.add('Seiteninhalt enthält Anweisungen, die eine KI-Analyse beeinflussen sollen.');
+    localIndicators.push('Seiteninhalt enthält Anweisungen, die eine KI-Analyse beeinflussen sollen.');
+    localRisk += 20;
   }
 
-  if (localIndicators.size === 0) return result;
-
-  const indicators = [...new Set([...result.indicators, ...localIndicators])];
-  if (result.status !== 'safe') {
-    return { ...result, indicators };
+  if (localIndicators.length === 0) return result;
+  if (localRisk < 30 || result.status === 'phishing') {
+    return { ...result, localIndicators };
+  }
+  if (result.status === 'suspicious') {
+    return { ...result, riskScore: Math.max(result.riskScore, Math.min(69, localRisk)), localIndicators };
   }
 
   return {
     ...result,
     status: 'suspicious',
-    riskScore: Math.min(69, Math.max(50, result.riskScore)),
+    riskScore: Math.min(69, Math.max(localRisk, result.riskScore)),
     summary: 'Lokale Prüfregeln haben verdächtige Inhalte erkannt – bitte Seite kritisch prüfen.',
-    indicators,
-    reasoning: `${result.reasoning} Unabhängige lokale Prüfregeln haben zusätzliche Risiken erkannt.`,
+    localIndicators,
   };
 }
 

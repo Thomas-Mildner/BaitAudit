@@ -271,7 +271,7 @@ export function extractDomSignals(): ExtractedPageSignals {
 
   // 3. Links (prioritize domain mismatches, suspicious schemes, and external links)
   const allAnchorElements = Array.from(document.querySelectorAll('a[href]'));
-  const domainLikeRegex = /\b(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\b/i;
+  const domainLikeRegex = /\b(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\b/gi;
 
   const collectedLinks: Array<{
     text: string;
@@ -312,16 +312,11 @@ export function extractDomSignals(): ExtractedPageSignals {
 
     let textDomainMismatch = false;
     if (visibleText && parsedHref?.hostname) {
-      const domainMatch = visibleText.match(domainLikeRegex);
-      if (domainMatch && domainMatch[1]) {
-        const candidateDomain = domainMatch[1].toLowerCase();
-        // Verify it looks like a real domain (TLD of at least 2 alpha chars)
-        if (/\.[a-z]{2,}$/.test(candidateDomain)) {
-          if (!isSameSite(candidateDomain, parsedHref.hostname)) {
-            textDomainMismatch = true;
-          }
-        }
-      }
+      const domains = Array.from(visibleText.matchAll(domainLikeRegex), (match) =>
+        match[1].toLowerCase(),
+      ).filter((domain) => /\.[a-z]{2,}$/.test(domain));
+      textDomainMismatch =
+        domains.length > 0 && !domains.some((domain) => isSameSite(domain, parsedHref.hostname));
     }
 
     const dedupeKey = `${visibleText}|${resolvedHref}`;

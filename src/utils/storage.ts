@@ -1,7 +1,7 @@
 import type { AuditResult, LLMSettings } from '../types/audit';
 
 const SETTINGS_STORAGE_KEY = 'baitaudit_llm_settings';
-const RESULT_CACHE_KEY = 'baitaudit_last_results';
+const RESULT_CACHE_KEY = 'baitaudit_last_results_v2';
 const MAX_CACHED_RESULTS = 15;
 
 export const DEFAULT_LLM_SETTINGS: LLMSettings = {

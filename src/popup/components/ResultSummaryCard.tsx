@@ -19,8 +19,8 @@ const STATUS_META: Record<
   }
 > = {
   safe: {
-    label: 'Sicher (Safe)',
-    badgeText: 'Grün · Unbedenklich',
+    label: 'Unauffällig (Safe)',
+    badgeText: 'Grün · Keine eindeutigen Hinweise',
     Icon: ShieldCheck,
     cardBorder: 'border-emerald-300 dark:border-emerald-500/40',
     badgeClasses:
@@ -84,6 +84,7 @@ export function TrafficLightDots({ status }: { status: AuditStatus }) {
 export function ResultSummaryCard({ result, onOpenDetails }: ResultSummaryCardProps) {
   const meta = STATUS_META[result.status];
   const StatusIcon = meta.Icon;
+  const indicatorCount = result.indicators.length + (result.localIndicators?.length ?? 0);
 
   return (
     <section
@@ -144,7 +145,9 @@ export function ResultSummaryCard({ result, onOpenDetails }: ResultSummaryCardPr
       >
         <span>
           Details anzeigen
-          {result.indicators.length > 0 ? ` (${result.indicators.length} Hinweise)` : ''}
+          {indicatorCount > 0
+            ? ` (${indicatorCount} ${indicatorCount === 1 ? 'Hinweis' : 'Hinweise'})`
+            : ''}
         </span>
         <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-400" />
       </button>

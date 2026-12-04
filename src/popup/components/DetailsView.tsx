@@ -10,7 +10,7 @@ interface DetailsViewProps {
 export function DetailsView({ result, onBack }: DetailsViewProps) {
   const statusHeadline =
     result.status === 'safe'
-      ? 'Sicher – Keine Phishing-Merkmale'
+      ? 'Unauffällig – Keine eindeutigen Phishing-Merkmale'
       : result.status === 'suspicious'
         ? 'Verdächtig – Vorsicht geboten'
         : 'Phishing – Hohes Risiko';
@@ -72,6 +72,30 @@ export function DetailsView({ result, onBack }: DetailsViewProps) {
           </div>
         )}
       </section>
+
+      {result.localIndicators && result.localIndicators.length > 0 ? (
+        <section className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2">
+          <div className="flex items-center gap-1.5">
+            <FileSearch className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-300">
+              Lokale Hinweise ({result.localIndicators.length})
+            </h2>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-zinc-400">
+            Einzelne Hinweise können harmlos sein.
+          </p>
+          <ul role="list" className="space-y-1.5">
+            {result.localIndicators.map((indicator, idx) => (
+              <li
+                key={`${idx}-${indicator.slice(0, 20)}`}
+                className="text-xs leading-relaxed text-slate-700 dark:text-zinc-300 break-words"
+              >
+                {indicator}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {/* Full Technical Reasoning */}
       <section className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3.5 space-y-2">

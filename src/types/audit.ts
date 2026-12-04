@@ -63,6 +63,7 @@ export interface AuditResult {
   riskScore: number;
   summary: string;
   indicators: string[];
+  localIndicators?: string[];
   reasoning: string;
   analyzedUrl: string;
   analyzedAt: number;

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, afterEach } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   extractDomSignals,
   isAnalyzableTabUrl,
@@ -10,6 +12,8 @@ import {
   buildChatCompletionsUrl,
   parseLLMJsonResponse,
 } from '../background/llmClient';
+import { DetailsView } from '../popup/components/DetailsView';
+import { ResultSummaryCard } from '../popup/components/ResultSummaryCard';
 
 describe('DOM Signal Extractor', () => {
   afterEach(() => {
@@ -63,6 +67,18 @@ describe('DOM Signal Extractor', () => {
     expect(isAnalyzableTabUrl('https://example.com/login').allowed).toBe(true);
   });
 
+  it('does not flag a link when one of several domains in its text matches the target', () => {
+    document.body.innerHTML = `
+      <a href="https://openai.com/news">Read about partner.example and openai.com</a>
+      <a href="https://evil.example/login">https://paypal.com/login</a>
+    `;
+
+    const links = extractDomSignals().links;
+
+    expect(links.find((link) => link.href === 'https://openai.com/news')?.textDomainMismatch).toBe(false);
+    expect(links.find((link) => link.href === 'https://evil.example/login')?.textDomainMismatch).toBe(true);
+  });
+
   it('removes URL query data and redacts personal data before sharing page signals', () => {
     window.history.replaceState({}, '', '/account?session=secret-token#private-fragment');
     document.head.innerHTML = `
@@ -109,6 +125,8 @@ describe('DOM Signal Extractor', () => {
 describe('LLM Client & JSON Parser', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    document.head.innerHTML = '';
+    document.body.innerHTML = '';
   });
 
   it('normalizes chat completion endpoints accurately', () => {
@@ -272,12 +290,119 @@ describe('LLM Client & JSON Parser', () => {
     if (result.ok) {
       expect(result.data.status).toBe('suspicious');
       expect(result.data.riskScore).toBeGreaterThanOrEqual(50);
-      expect(result.data.indicators).toContain(
-        'Passwortformular übermittelt Zugangsdaten an eine andere Domain.',
+      expect(result.data.localIndicators).toContain(
+        'Ein Passwortformular ist an eine andere Domain adressiert.',
       );
-      expect(result.data.indicators).toContain(
+      expect(result.data.localIndicators).toContain(
         'Seiteninhalt enthält Anweisungen, die eine KI-Analyse beeinflussen sollen.',
       );
     }
+  });
+
+  it('keeps a safe verdict for an isolated mismatched link and identifies the link locally', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({
+          status: 'safe', riskScore: 8, summary: 'Unauffällig.', indicators: [],
+          reasoning: 'Keine weiteren Risiken.',
+        }) } }],
+      })),
+    );
+    document.body.innerHTML =
+      '<a href="https://target.example/path?token=private">source.example</a>';
+    const result = await analyzeSignalsWithLLM(extractDomSignals(), {
+      baseUrl: 'http://localhost:11434/v1', apiKey: '', model: 'test',
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.status).toBe('safe');
+      expect(result.data.riskScore).toBe(8);
+      expect(result.data.localIndicators?.join(' ')).toContain('source.example');
+      expect(result.data.localIndicators?.join(' ')).toContain('https://target.example/path');
+      expect(result.data.localIndicators?.join(' ')).not.toContain('private');
+      const details = renderToStaticMarkup(createElement(DetailsView, {
+        result: result.data,
+        onBack: () => {},
+      }));
+      const summary = renderToStaticMarkup(createElement(ResultSummaryCard, {
+        result: result.data,
+        onOpenDetails: () => {},
+      }));
+      expect(details).toContain('Lokale Hinweise');
+      expect(details).toContain('source.example');
+      expect(details).toContain('https://target.example/path');
+      expect(details).toContain('Einzelne Hinweise können harmlos sein.');
+      expect(summary).toContain('1 Hinweis');
+      expect(summary).not.toContain('Unbedenklich');
+    }
+  });
+
+  it('raises a warning for combined distinct weak signals without lowering phishing verdicts', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    const response = (status: string, riskScore: number) => new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({
+        status, riskScore, summary: 'Test.', indicators: [], reasoning: 'Modellbewertung.',
+      }) } }],
+    }));
+    fetchMock.mockResolvedValueOnce(response('safe', 5)).mockResolvedValueOnce(response('phishing', 90));
+    document.body.innerHTML = `
+      <a href="https://target.example/">source.example</a>
+      <a href="javascript:void(0)">Continue</a>
+    `;
+    const signals = extractDomSignals();
+    const settings = { baseUrl: 'http://localhost:11434/v1', apiKey: '', model: 'test' };
+    const combined = await analyzeSignalsWithLLM(signals, settings);
+    const phishing = await analyzeSignalsWithLLM(signals, settings);
+
+    expect(combined.ok && combined.data.status).toBe('suspicious');
+    if (combined.ok) {
+      expect(combined.data.riskScore).toBeGreaterThanOrEqual(26);
+      expect(combined.data.riskScore).toBeLessThan(50);
+      expect(combined.data.reasoning).toBe('Modellbewertung.');
+    }
+    expect(phishing.ok && phishing.data.status).toBe('phishing');
+    expect(phishing.ok && phishing.data.riskScore).toBe(90);
+  });
+
+  it('does not count repeated mismatched links as independent risk categories', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({
+          status: 'safe', riskScore: 5, summary: 'Unauffällig.', indicators: [],
+          reasoning: 'Keine weiteren Risiken.',
+        }) } }],
+      })),
+    );
+    document.body.innerHTML = `
+      <a href="https://target.example/one">source.example</a>
+      <a href="https://target.example/two">source.example</a>
+    `;
+    const result = await analyzeSignalsWithLLM(extractDomSignals(), {
+      baseUrl: 'http://localhost:11434/v1', apiKey: '', model: 'test',
+    });
+
+    expect(result.ok && result.data.status).toBe('safe');
+    expect(result.ok && result.data.localIndicators).toHaveLength(2);
+  });
+
+  it('flags a cross-domain password form without needing another signal', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({
+          status: 'safe', riskScore: 5, summary: 'Unauffällig.', indicators: [],
+          reasoning: 'Modellbewertung.',
+        }) } }],
+      })),
+    );
+    document.body.innerHTML = `
+      <form action="https://outside.example/submit"><input type="password"></form>
+    `;
+    const result = await analyzeSignalsWithLLM(extractDomSignals(), {
+      baseUrl: 'http://localhost:11434/v1', apiKey: '', model: 'test',
+    });
+
+    expect(result.ok && result.data.status).toBe('suspicious');
+    expect(result.ok && result.data.riskScore).toBe(35);
   });
 });

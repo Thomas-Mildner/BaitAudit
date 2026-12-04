@@ -27,17 +27,17 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 11
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
@@ -118,7 +118,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.version.outputs.tag }}
         run: |
+          node scripts/release-notes.mjs > "$RUNNER_TEMP/release-notes.md"
           gh release create "${TAG_NAME}" "${ZIP_NAME}" \
             --target "${GITHUB_SHA}" \
             --title "BaitAudit ${TAG_NAME}" \
-            --generate-notes
+            --notes-file "$RUNNER_TEMP/release-notes.md"

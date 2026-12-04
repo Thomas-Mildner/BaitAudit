@@ -48,6 +48,23 @@ Clicking **Show Details** (*Details anzeigen*) reveals all identified indicators
 
 ---
 
+## Configure the LLM
+
+1. Open the extension popup and click the **gear icon**. Select a preset or enter your provider's OpenAI-compatible base URL, API key, and model name.
+2. Use the provider's base URL, not a manually constructed completion URL. BaitAudit appends `/chat/completions` automatically. The `/v1` prefix is part of the base URL only if your provider requires it.
+3. Enter the exact model name available from your provider. Presets fill the model only when the model field is empty, so check it when switching providers. Leave the API key empty only if your server does not require one.
+4. Click **Verbindung testen** (Test connection), then **Speichern** (Save). A successful connection test does not guarantee that the model will return a usable analysis.
+
+| Provider | Base URL | Example model |
+| --- | --- | --- |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Ollama (local) | `http://localhost:11434/v1` | `llama3.2` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
+
+For Ollama, start the server and make sure the chosen model is installed. Other OpenAI-compatible providers can be configured with their own base URL and model. The endpoint must support chat completions and the model must return the requested JSON. Settings, including the API key, are stored in the browser's local extension storage. Extracted page signals are sent to the configured endpoint; redaction is not guaranteed to remove all personal data, so use only a trusted provider.
+
+---
+
 ## Local Phishing Test Page
 
 The repository includes a harmless demo phishing page at [test/test-phising.html](test/test-phising.html) (featuring simulated urgency, a cross-origin form action, a suspicious external script, and a mismatched link destination) so you can test detection locally:
@@ -73,3 +90,5 @@ pnpm test
 # Build production bundle for Chrome (outputs to dist/)
 pnpm build
 ```
+
+The release workflow publishes GitHub release notes grouped from commit subjects since the latest reachable version tag. Use descriptive subjects such as `feat: add ...`, `fix: correct ...`, `security: ...`, or `perf: ...`; other subjects appear under **Other changes**. The first release includes the available commit history.

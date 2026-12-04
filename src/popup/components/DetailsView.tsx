@@ -40,7 +40,7 @@ export function DetailsView({ result, onBack }: DetailsViewProps) {
         <div className="flex items-center gap-1.5">
           <AlertTriangle className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-300">
-            Gefundene Indikatoren ({result.indicators.length})
+            Befunde des LLMs ({result.indicators.length})
           </h2>
         </div>
 
@@ -68,7 +68,7 @@ export function DetailsView({ result, onBack }: DetailsViewProps) {
         ) : (
           <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 py-1">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>Keine verdächtigen Red Flags im DOM identifiziert.</span>
+            <span>Das LLM meldete keine Indikatoren.</span>
           </div>
         )}
       </section>

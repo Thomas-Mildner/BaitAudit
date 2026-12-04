@@ -14,6 +14,8 @@ import {
 } from '../background/llmClient';
 import { DetailsView } from '../popup/components/DetailsView';
 import { ResultSummaryCard } from '../popup/components/ResultSummaryCard';
+import { loadCachedAuditResult, saveCachedAuditResult } from '../utils/storage';
+import type { AuditResult } from '../types/audit';
 
 describe('DOM Signal Extractor', () => {
   afterEach(() => {
@@ -127,6 +129,35 @@ describe('LLM Client & JSON Parser', () => {
     vi.restoreAllMocks();
     document.head.innerHTML = '';
     document.body.innerHTML = '';
+  });
+
+  describe('Audit result cache', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('does not reuse results produced by the previous local risk rules', async () => {
+      const oldResult: AuditResult = {
+        status: 'suspicious', riskScore: 50, summary: 'Alt', indicators: [],
+        reasoning: 'Alt', analyzedUrl: 'https://example.com/', analyzedAt: 1, modelUsed: 'test',
+      };
+      const storage: Record<string, unknown> = {
+        baitaudit_last_results: { 'https://example.com/': oldResult },
+      };
+      vi.stubGlobal('chrome', {
+        storage: {
+          local: {
+            get: async (key: string) => ({ [key]: storage[key] }),
+            set: async (values: Record<string, unknown>) => Object.assign(storage, values),
+          },
+        },
+      });
+
+      expect(await loadCachedAuditResult('https://example.com/')).toBeNull();
+      const newResult = { ...oldResult, status: 'safe' as const, riskScore: 8 };
+      await saveCachedAuditResult('https://example.com/', newResult);
+      expect(await loadCachedAuditResult('https://example.com/')).toEqual(newResult);
+    });
   });
 
   it('normalizes chat completion endpoints accurately', () => {
@@ -330,6 +361,7 @@ describe('LLM Client & JSON Parser', () => {
         onOpenDetails: () => {},
       }));
       expect(details).toContain('Lokale Hinweise');
+      expect(details).toContain('Das LLM meldete keine Indikatoren.');
       expect(details).toContain('source.example');
       expect(details).toContain('https://target.example/path');
       expect(details).toContain('Einzelne Hinweise können harmlos sein.');
